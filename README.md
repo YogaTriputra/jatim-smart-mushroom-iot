@@ -6,12 +6,12 @@
 
 ## Fitur Utama
 
-- **Monitoring Kumbung Real-Time:** Memantau suhu (°C, target aman `24–28°C`) dan kelembapan (% RH, target optimal `80–90%`) langsung dari sensor DHT22 melalui Firebase Realtime Database, lengkap dengan grafik tren (1 Jam, 24 Jam, 7 Hari).
-- **Kontrol Perangkat & Ambang Batas:** Mengelola mode operasi **Otomatis / Manual** untuk aktuator *Mist Maker* dan *Exhaust Fan* serta mengatur ambang batas suhu/kelembapan pada ESP32.
-- **Kelola Siklus Batch Baglog (*Offline-First*):** CRUD data batch baglog (jumlah baglog, tanggal inokulasi, estimasi panen, progres pertumbuhan) yang tetap berjalan tanpa internet menggunakan **SQLite** dan otomatis tersinkronisasi ke Firebase saat *online*.
-- **Catat Panen & Dokumentasi Kamera:** Pencatatan bobot panen (kg), sortir kualitas (Grade A/B/C), dan lampiran foto langsung dari kamera perangkat.
-- **Riwayat & Laporan Panen:** Ringkasan total tonase dan grafik distribusi panen harian, mingguan, dan bulanan.
-- **Miko AI Assistant:** Asisten konsultasi budidaya interaktif berbasis **Gemini API** yang membaca konteks kondisi sensor kumbung terkini.
+- **Monitoring Kumbung Real-Time:** Memantau suhu (°C, target aman `24–28,5°C`) dan kelembapan (% RH, target optimal `80–90%`) melalui Firebase Realtime Database, lengkap dengan grafik tren (`fl_chart`), halaman riwayat + ekspor CSV, serta penanganan status *Offline* (menampilkan `—` dan mengunci kontrol jarak jauh).
+- **Kontrol Perangkat & Ambang Batas:** Mengelola mode operasi **Otomatis / Manual** (dengan konfirmasi peringatan) untuk aktuator *Mist Maker* dan *Exhaust Fan* serta validasi ambang batas kelembapan ESP32.
+- **Budidaya & Siklus Batch Baglog (*Offline-First*):** CRUD data batch baglog yang tersimpan lokal di **SQLite** dan dapat disinkronkan ke Firebase (`SyncService`) saat terhubung ke internet.
+- **Catat Panen & Dokumentasi Kamera:** Pencatatan bobot panen (kg), sortir kualitas (Grade A/B/C), grafik distribusi kualitas, serta lampiran foto dari kamera/galeri (`image_picker`).
+- **Miko AI Assistant Interaktif:** Asisten konsultasi budidaya berbasis **Gemini API** dengan panggung karakter animasi 2D (`MikoAnimatedStage`) yang membaca konteks kondisi sensor kumbung terkini.
+- **Notifikasi, Detail Perangkat, & Mode Demo:** Halaman log peringatan/gangguan, info spesifikasi pin GPIO ESP32 (`D4`, `D18`, `D19`), serta **Mode Demo** agar aplikasi tetap dapat diuji tanpa perangkat IoT fisik.
 
 ---
 
@@ -32,12 +32,14 @@
 
 ```text
 lib/
-├── core/        # Konstanta & tema aplikasi
-├── models/      # Model data (Batch, Harvest, Sensor, Actuator)
-├── services/    # DatabaseHelper (SQLite), FirebaseIotService, SyncService, MikoAiService
-├── providers/   # State management
-├── screens/     # Halaman UI (Login, Dashboard, Monitoring, Budidaya, Panen, Miko AI, dll.)
-└── widgets/     # Komponen UI reusable
+├── core/                  # Konstanta & tema aplikasi (AppColors, AppTheme)
+├── models/                # Model data (Batch, Harvest, Sensor, Actuator)
+├── providers/             # State management (IotProvider, BudidayaProvider, MikoProvider)
+├── screens/               # Halaman UI (Login, Pantau, Riwayat, Kontrol, Budidaya, Miko, Pengaturan, Notifikasi, Detail Perangkat)
+├── services/              # DatabaseHelper (SQLite), FirebaseIotService, SyncService, MikoAiService
+├── widgets/               # Komponen UI (MikoAnimatedStage, MikoAvatar, TypingBubble)
+├── firebase_options.dart  # Konfigurasi FlutterFire
+└── main.dart              # Entry point & inisialisasi Firebase
 ```
 
 ---
@@ -53,13 +55,20 @@ lib/
    ```bash
    flutter pub get
    ```
-3. **Konfigurasi Firebase & API Key:**
-   - Jalankan `flutterfire configure` untuk menghubungkan project Firebase Anda.
-   - Masukkan API Key Gemini di `lib/services/miko_ai_service.dart` (disarankan menggunakan `--dart-define` saat build).
+3. **Konfigurasi Firebase (opsional jika mengganti project):**
+   - Konfigurasi Firebase saat ini sudah tersedia di `lib/firebase_options.dart`. Jika ingin menghubungkan ke project Firebase milik sendiri, jalankan:
+     ```bash
+     dart pub global run flutterfire_cli:flutterfire configure
+     ```
 4. **Jalankan aplikasi:**
-   ```bash
-   flutter run
-   ```
+   - Dengan Gemini API Key (untuk respons AI penuh):
+     ```bash
+     flutter run --dart-define=GEMINI_API_KEY=API_KEY_GEMINI_ANDA
+     ```
+   - Atau jalankan langsung tanpa API Key (Miko AI & sensor tetap dapat diuji lewat tombol **"Jelajahi mode demo"** di halaman Login):
+     ```bash
+     flutter run
+     ```
 
 ---
 
