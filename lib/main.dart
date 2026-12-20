@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+import 'firebase_options.dart';
 
 import 'core/app_theme.dart';
 import 'providers/iot_provider.dart';
@@ -7,7 +10,11 @@ import 'screens/login_screen.dart';
 import 'providers/budidaya_provider.dart';
 import 'providers/miko_provider.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   runApp(const JatimApp());
 }
 

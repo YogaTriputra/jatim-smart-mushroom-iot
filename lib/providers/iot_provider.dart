@@ -1,8 +1,14 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../core/app_constants.dart';
 import '../models/iot_models.dart';
+import '../services/firebase_iot_service.dart';
 
 class IotProvider extends ChangeNotifier {
+  final _firebaseService = FirebaseIotService();
+  StreamSubscription<SensorData>? _sensorSub;
+  StreamSubscription<ActuatorState>? _actuatorSub;
+
   bool _isDemoMode = true;
   bool _isOnline = true;
   String _selectedKumbung = 'Kumbung 01';
@@ -25,7 +31,6 @@ class IotProvider extends ChangeNotifier {
     tempMax: AppConstants.defaultTempMax,
   );
 
-  // Getters
   bool get isDemoMode => _isDemoMode;
   bool get isOnline => _isOnline;
   String get selectedKumbung => _selectedKumbung;
@@ -40,25 +45,60 @@ class IotProvider extends ChangeNotifier {
 
   void setDemoMode(bool value) {
     _isDemoMode = value;
+    if (value) {
+      _cancelStreams();
+      _isOnline = true;
+    } else {
+      _startFirebaseStreams();
+    }
     notifyListeners();
   }
 
-  // Berguna untuk simulasi tampilan offline (layar 09) saat demo/testing
+  void _startFirebaseStreams() {
+    _cancelStreams();
+    _sensorSub = _firebaseService.streamCurrentSensor().listen(
+      (data) {
+        _sensor = data;
+        _isOnline = true;
+        notifyListeners();
+      },
+      onError: (_) {
+        _isOnline = false;
+        notifyListeners();
+      },
+    );
+
+    _actuatorSub = _firebaseService.streamActuator().listen((state) {
+      _actuator = state;
+      notifyListeners();
+    });
+  }
+
+  void _cancelStreams() {
+    _sensorSub?.cancel();
+    _actuatorSub?.cancel();
+    _sensorSub = null;
+    _actuatorSub = null;
+  }
+
   void setOnlineStatus(bool online) {
     _isOnline = online;
     notifyListeners();
   }
 
-  void setActuatorMode(String mode) {
+  Future<void> setActuatorMode(String mode) async {
     _actuator = ActuatorState(
       mode: mode,
       mistMaker: _actuator.mistMaker,
       exhaustFan: _actuator.exhaustFan,
     );
     notifyListeners();
+    if (!_isDemoMode) {
+      await _firebaseService.updateActuator(mode: mode);
+    }
   }
 
-  void toggleMistMaker(bool value) {
+  Future<void> toggleMistMaker(bool value) async {
     if (!_isOnline || _actuator.mode != 'manual') return;
     _actuator = ActuatorState(
       mode: _actuator.mode,
@@ -66,9 +106,12 @@ class IotProvider extends ChangeNotifier {
       exhaustFan: _actuator.exhaustFan,
     );
     notifyListeners();
+    if (!_isDemoMode) {
+      await _firebaseService.updateActuator(mistMaker: value);
+    }
   }
 
-  void toggleExhaustFan(bool value) {
+  Future<void> toggleExhaustFan(bool value) async {
     if (!_isOnline || _actuator.mode != 'manual') return;
     _actuator = ActuatorState(
       mode: _actuator.mode,
@@ -76,18 +119,30 @@ class IotProvider extends ChangeNotifier {
       exhaustFan: value,
     );
     notifyListeners();
+    if (!_isDemoMode) {
+      await _firebaseService.updateActuator(exhaustFan: value);
+    }
   }
 
-  void updateThresholds({
+  Future<void> updateThresholds({
     double? humidityMin,
     double? humidityMax,
     double? tempMax,
-  }) {
+  }) async {
     _thresholds = ThresholdsModel(
       humidityMin: humidityMin ?? _thresholds.humidityMin,
       humidityMax: humidityMax ?? _thresholds.humidityMax,
       tempMax: tempMax ?? _thresholds.tempMax,
     );
     notifyListeners();
+    if (!_isDemoMode) {
+      await _firebaseService.updateThresholds(_thresholds);
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelStreams();
+    super.dispose();
   }
 }

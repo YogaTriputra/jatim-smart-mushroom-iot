@@ -60,7 +60,7 @@ class ThresholdsModel {
   }
 
   Map<String, dynamic> toJson() => {
-    'humidty_min': humidityMin,
+    'humidity_min': humidityMin,
     'humidity_max': humidityMax,
     'temp_max': tempMax,
   };

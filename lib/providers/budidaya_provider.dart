@@ -4,23 +4,28 @@ import '../core/app_constants.dart';
 import '../models/batch_model.dart';
 import '../models/harvest_model.dart';
 import '../services/database_helper.dart';
+import '../services/sync_service.dart';
 
 class BudidayaProvider extends ChangeNotifier {
   final _db = DatabaseHelper.instance;
+  final _syncService = SyncService();
   final _uuid = const Uuid();
 
   List<BatchModel> _batches = [];
   List<HarvestModel> _harvests = [];
   bool _isLoading = false;
+  bool _isSyncing = false;
 
   List<BatchModel> get batches => _batches;
   List<HarvestModel> get harvests => _harvests;
   bool get isLoading => _isLoading;
+  bool get isSyncing => _isSyncing;
 
   double get totalHarvestKg =>
       _harvests.fold(0.0, (sum, item) => sum + item.weightKg);
 
   Future<void> loadAll() async {
+    if (kIsWeb) return;
     _isLoading = true;
     notifyListeners();
 
@@ -54,11 +59,21 @@ class BudidayaProvider extends ChangeNotifier {
       createdAt: now,
       updatedAt: now,
     );
+    if (kIsWeb) {
+      _batches = [batch, ..._batches];
+      notifyListeners();
+      return;
+    }
     await _db.insertBatch(batch);
     await loadAll();
   }
 
   Future<void> deleteBatch(String id) async {
+    if (kIsWeb) {
+      _batches = _batches.where((b) => b.id != id).toList();
+      notifyListeners();
+      return;
+    }
     await _db.softDeleteBatch(id, DateTime.now().toIso8601String());
     await loadAll();
   }
@@ -83,7 +98,27 @@ class BudidayaProvider extends ChangeNotifier {
       createdAt: now,
       updatedAt: now,
     );
+    if (kIsWeb) {
+      _harvests = [harvest, ..._harvests];
+      notifyListeners();
+      return;
+    }
     await _db.insertHarvest(harvest);
     await loadAll();
+  }
+
+  Future<int> syncNow() async {
+    if (kIsWeb || _isSyncing) return 0;
+    _isSyncing = true;
+    notifyListeners();
+
+    try {
+      final count = await _syncService.syncPendingData();
+      await loadAll();
+      return count;
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
   }
 }

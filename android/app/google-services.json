@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "372654110300",
+    "firebase_url": "https://jatim-smart-mushroom-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "jatim-smart-mushroom",
+    "storage_bucket": "jatim-smart-mushroom.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:372654110300:android:efa22163bdde628f23d899",
+        "android_client_info": {
+          "package_name": "com.jamurtiram.jatim"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDezZdEf19EMciKcxAFNZ4s2EvdFYeKbfw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
