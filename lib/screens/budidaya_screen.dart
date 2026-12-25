@@ -26,6 +26,32 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
 
   int _selectedSubTab = 0; // 0 = Batch Baglog, 1 = Panen
 
+  Future<bool> _confirmDelete(String title, String message) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: Text(message, style: const TextStyle(fontSize: 13)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: AppColors.onPrimary,
+              elevation: 0,
+            ),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
   void _showEditPhaseSheet(BatchModel batch, BudidayaProvider provider) {
     String status = batch.growthStatus;
     int progress = batch.growthProgress;
@@ -520,10 +546,10 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'Budidaya & Panen',
                     style: TextStyle(
                       fontSize: 20,
@@ -532,8 +558,8 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
                     ),
                   ),
                   Text(
-                    'Penyimpanan offline-first SQLite',
-                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    kIsWeb ? 'Sinkronisasi Cloud Firebase' : 'Penyimpanan offline-first SQLite',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
                 ],
               ),
@@ -677,9 +703,9 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 92),
       itemCount: provider.batches.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      separatorBuilder: (_, _) => const SizedBox(height: 14),
       itemBuilder: (_, index) {
         final batch = provider.batches[index];
         return _batchCard(batch, provider);
@@ -730,7 +756,13 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
                 IconButton(
                   icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
                   tooltip: 'Hapus batch',
-                  onPressed: () => provider.deleteBatch(batch.id),
+                  onPressed: () async {
+                    final ok = await _confirmDelete(
+                      'Hapus Batch?',
+                      'Batch "${batch.batchName}" akan dihapus dari daftar aktif.',
+                    );
+                    if (ok) await provider.deleteBatch(batch.id);
+                  },
                 ),
               ],
             ),
@@ -774,7 +806,7 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
         .fold(0.0, (s, h) => s + h.weightKg);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 92),
       children: [
         Card(
           child: Padding(
@@ -875,6 +907,11 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
   }
 
   Widget _harvestCard(HarvestModel h, BudidayaProvider provider) {
+    final batchName = provider.batches
+        .cast<BatchModel?>()
+        .firstWhere((b) => b?.id == h.batchId, orElse: () => null)
+        ?.batchName;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -911,7 +948,7 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                   ),
                   Text(
-                    'Tanggal: ${h.harvestDate}',
+                    batchName != null ? '$batchName • ${h.harvestDate}' : 'Tanggal: ${h.harvestDate}',
                     style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
                   if (h.notes != null)
@@ -940,7 +977,13 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
             IconButton(
               icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
               tooltip: 'Hapus panen',
-              onPressed: () => provider.deleteHarvest(h.id),
+              onPressed: () async {
+                final ok = await _confirmDelete(
+                  'Hapus Catatan Panen?',
+                  'Data panen ${h.weightKg.toStringAsFixed(1)} kg (${h.harvestDate}) akan dihapus.',
+                );
+                if (ok) await provider.deleteHarvest(h.id);
+              },
             ),
           ],
         ),

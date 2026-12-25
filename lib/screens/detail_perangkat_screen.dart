@@ -77,7 +77,7 @@ class DetailPerangkatScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _buildHardwareCard(isOnline),
+          _buildHardwareCard(iot),
           const SizedBox(height: 16),
           _buildPinMapCard(iot),
           const SizedBox(height: 16),
@@ -87,7 +87,72 @@ class DetailPerangkatScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildHardwareCard(bool isOnline) {
+  String _formatLastContact(int updatedAtMs) {
+    if (updatedAtMs <= 0) return 'Belum ada data';
+    final diffSec =
+        ((DateTime.now().millisecondsSinceEpoch - updatedAtMs) / 1000)
+            .floor()
+            .clamp(0, 99999999);
+    if (diffSec <= 5) return 'Baru saja';
+    if (diffSec < 60) return '$diffSec detik lalu';
+    if (diffSec < 3600) return '${diffSec ~/ 60} menit lalu';
+    if (diffSec < 86400) return '${diffSec ~/ 3600} jam lalu';
+    return '${diffSec ~/ 86400} hari lalu';
+  }
+
+  void _showPairingGuide(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Panduan Pairing ESP32',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              '1. Hubungkan DHT22 ke GPIO 4 (D4), Relay Mist Maker ke GPIO 18 (D18), dan Exhaust Fan ke GPIO 19 (D19).',
+              style: TextStyle(fontSize: 13, height: 1.4),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              '2. Isi SSID Wi-Fi kumbung dan login Firebase Auth di firmware ESP32.',
+              style: TextStyle(fontSize: 13, height: 1.4),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              '3. Pastikan ESP32 menulis ke path kumbungs/kumbung_a/sensor_current dan membaca actuator serta thresholds.',
+              style: TextStyle(fontSize: 13, height: 1.4),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(ctx),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.onPrimary,
+                  elevation: 0,
+                ),
+                child: const Text('Mengerti'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHardwareCard(IotProvider iot) {
+    final isOnline = iot.isOnline;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -124,7 +189,7 @@ class DetailPerangkatScreen extends StatelessWidget {
             const Divider(height: 24),
             _specRow('Identitas (MAC / ID)', 'ESP32-94:B9:7E:2C:41:A8'),
             _specRow('Versi Firmware', 'v1.4.2-std-freertos'),
-            _specRow('Kontak Terakhir', isOnline ? '4 detik lalu' : '18 menit lalu'),
+            _specRow('Kontak Terakhir', _formatLastContact(iot.sensor.updatedAt)),
             _specRow('Jaringan Wi-Fi (SSID)', 'Kumbung_Net_Lantai1'),
             _specRow(
               'Kekuatan Sinyal (RSSI)',
@@ -264,11 +329,7 @@ class DetailPerangkatScreen extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Silakan cek README atau konfigurasi Wi-Fi ESP32')),
-                  );
-                },
+                onPressed: () => _showPairingGuide(context),
                 icon: const Icon(Icons.menu_book_outlined, size: 18),
                 label: const Text('Buka Panduan Pairing'),
                 style: OutlinedButton.styleFrom(

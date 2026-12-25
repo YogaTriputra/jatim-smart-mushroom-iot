@@ -14,14 +14,20 @@ class _KontrolScreenState extends State<KontrolScreen> {
   late TextEditingController _minCtrl;
   late TextEditingController _targetCtrl;
   late TextEditingController _maxCtrl;
+  late double _lastSyncedMin;
+  late double _lastSyncedMax;
   String? _savedTimeText;
 
   @override
   void initState() {
     super.initState();
     final thresholds = context.read<IotProvider>().thresholds;
+    _lastSyncedMin = thresholds.humidityMin;
+    _lastSyncedMax = thresholds.humidityMax;
     _minCtrl = TextEditingController(text: thresholds.humidityMin.toInt().toString());
-    _targetCtrl = TextEditingController(text: '85');
+    _targetCtrl = TextEditingController(
+      text: ((thresholds.humidityMin + thresholds.humidityMax) / 2).round().toString(),
+    );
     _maxCtrl = TextEditingController(text: thresholds.humidityMax.toInt().toString());
   }
 
@@ -156,9 +162,13 @@ class _KontrolScreenState extends State<KontrolScreen> {
       return;
     }
 
+    final minVal = double.parse(_minCtrl.text);
+    final maxVal = double.parse(_maxCtrl.text);
+    _lastSyncedMin = minVal;
+    _lastSyncedMax = maxVal;
     iot.updateThresholds(
-      humidityMin: double.parse(_minCtrl.text),
-      humidityMax: double.parse(_maxCtrl.text),
+      humidityMin: minVal,
+      humidityMax: maxVal,
     );
     final now = TimeOfDay.now();
     setState(() {
@@ -173,6 +183,14 @@ class _KontrolScreenState extends State<KontrolScreen> {
   @override
   Widget build(BuildContext context) {
     final iot = context.watch<IotProvider>();
+    if (iot.thresholds.humidityMin != _lastSyncedMin ||
+        iot.thresholds.humidityMax != _lastSyncedMax) {
+      _lastSyncedMin = iot.thresholds.humidityMin;
+      _lastSyncedMax = iot.thresholds.humidityMax;
+      _minCtrl.text = _lastSyncedMin.toInt().toString();
+      _maxCtrl.text = _lastSyncedMax.toInt().toString();
+      _targetCtrl.text = ((_lastSyncedMin + _lastSyncedMax) / 2).round().toString();
+    }
     final isAuto = iot.actuator.mode == 'auto';
     final isOnline = iot.isOnline;
 
@@ -183,14 +201,14 @@ class _KontrolScreenState extends State<KontrolScreen> {
             _buildHeader(iot, isAuto, isOnline),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
                 children: [
                   _buildModeBanner(isAuto, isOnline),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   _buildEquipmentCard(iot, isAuto, isOnline),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   _buildThresholdCard(iot, isOnline),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   _buildHowItWorksCard(),
                 ],
               ),

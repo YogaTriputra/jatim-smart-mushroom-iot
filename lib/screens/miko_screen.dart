@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../core/app_theme.dart';
+import '../providers/budidaya_provider.dart';
 import '../providers/iot_provider.dart';
 import '../providers/miko_provider.dart';
 import '../widgets/miko_animated_stage.dart';
@@ -18,7 +19,6 @@ class MikoScreen extends StatefulWidget {
 class _MikoScreenState extends State<MikoScreen> {
   final _ctrl = TextEditingController();
   final _scrollCtrl = ScrollController();
-  bool _readAloud = false;
 
   final List<String> _chips = const [
     'Ringkas kondisi kumbung',
@@ -49,6 +49,7 @@ class _MikoScreenState extends State<MikoScreen> {
     final text = preset ?? _ctrl.text;
     final miko = context.read<MikoProvider>();
     final iot = context.read<IotProvider>();
+    final activeBatches = context.read<BudidayaProvider>().batches.length;
     if (text.trim().isEmpty || miko.isThinking) return;
 
     if (preset == null) _ctrl.clear();
@@ -60,8 +61,20 @@ class _MikoScreenState extends State<MikoScreen> {
           humidity: iot.sensor.humidity,
           mistMakerOn: iot.actuator.mistMaker,
           exhaustFanOn: iot.actuator.exhaustFan,
+          kumbungName: iot.selectedKumbung,
+          isOnline: iot.isOnline,
+          activeBatchCount: activeBatches,
         )
-        .then((_) => _scrollToBottom());
+        .then((_) {
+          _scrollToBottom();
+          if (!mounted) return;
+          final voiceErr = miko.lastVoiceError;
+          if (voiceErr != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Gagal memutar suara: $voiceErr')),
+            );
+          }
+        });
   }
 
   @override
@@ -85,7 +98,7 @@ class _MikoScreenState extends State<MikoScreen> {
             Expanded(
               child: ListView.builder(
                 controller: _scrollCtrl,
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
                 itemCount: miko.messages.length + (miko.isThinking ? 1 : 0),
                 itemBuilder: (_, i) {
                   if (i == miko.messages.length) return const TypingBubble();
@@ -97,32 +110,33 @@ class _MikoScreenState extends State<MikoScreen> {
               height: 40,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
                 itemCount: _chips.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
                 itemBuilder: (_, i) => ActionChip(
                   label: Text(
                     _chips[i],
                     style: const TextStyle(
                       fontSize: 12,
-                      color: AppColors.textPrimary,
+                      color: AppColors.textSecondary,
                     ),
                   ),
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 6),
                   backgroundColor: AppColors.surface,
-                  side: const BorderSide(color: AppColors.border),
+                  side: const BorderSide(color: AppColors.borderSubtle),
                   shape: const StadiumBorder(),
                   onPressed: () => _send(_chips[i]),
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 4, 6, 4),
+                padding: const EdgeInsets.fromLTRB(18, 4, 6, 4),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: AppColors.borderSubtle),
                 ),
                 child: Row(
                   children: [
@@ -146,11 +160,12 @@ class _MikoScreenState extends State<MikoScreen> {
                     ),
                     IconButton(
                       onPressed: miko.isThinking ? null : () => _send(),
+                      visualDensity: VisualDensity.compact,
                       style: IconButton.styleFrom(
                         backgroundColor: AppColors.primary,
                         foregroundColor: AppColors.onPrimary,
                       ),
-                      icon: const Icon(Icons.arrow_upward_rounded),
+                      icon: const Icon(Icons.arrow_upward_rounded, size: 18),
                     ),
                   ],
                 ),
@@ -164,17 +179,17 @@ class _MikoScreenState extends State<MikoScreen> {
 
   Widget _buildHeader(IotProvider iot, MikoProvider miko) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
       decoration: const BoxDecoration(
         color: AppColors.canvas,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+        border: Border(bottom: BorderSide(color: AppColors.borderSubtle)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
             children: [
-              const MikoAvatar(size: 36),
+              const MikoAvatar(size: 34),
               const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -193,44 +208,35 @@ class _MikoScreenState extends State<MikoScreen> {
                         : '${iot.selectedKumbung} • ${iot.sensor.temperature.toStringAsFixed(1)}°C • ${iot.sensor.humidity.toInt()}% RH',
                     style: const TextStyle(
                       fontSize: 11,
-                      color: AppColors.primary,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ],
               ),
             ],
           ),
-          InkWell(
-            onTap: () => setState(() => _readAloud = !_readAloud),
-            borderRadius: BorderRadius.circular(999),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    _readAloud ? Icons.volume_up : Icons.volume_off_outlined,
-                    size: 15,
-                    color: _readAloud
-                        ? AppColors.primary
-                        : AppColors.textSecondary,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    _readAloud ? 'Suara ON' : 'Suara OFF',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color:
-                          _readAloud ? AppColors.primary : AppColors.textMuted,
+          IconButton(
+            tooltip: miko.voiceEnabled ? 'Suara aktif' : 'Suara nonaktif',
+            onPressed: () async {
+              final next = !miko.voiceEnabled;
+              await miko.setVoiceEnabled(next);
+              if (!mounted) return;
+              if (next && !miko.hasVoiceKey) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Isi ELEVENLABS_API_KEY di env.json agar suara ElevenLabs aktif',
                     ),
                   ),
-                ],
-              ),
+                );
+              }
+            },
+            icon: Icon(
+              miko.voiceEnabled
+                  ? Icons.volume_up_rounded
+                  : Icons.volume_off_outlined,
+              size: 20,
+              color: miko.voiceEnabled ? AppColors.primary : AppColors.textMuted,
             ),
           ),
         ],
@@ -265,8 +271,8 @@ class _MikoScreenState extends State<MikoScreen> {
         constraints: BoxConstraints(
           maxWidth: MediaQuery.of(context).size.width * 0.76,
         ),
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         decoration: const BoxDecoration(
           color: AppColors.primary,
           borderRadius: BorderRadius.only(
@@ -303,28 +309,29 @@ class _MikoScreenState extends State<MikoScreen> {
 
   Widget _botBubble(MikoMessage msg, String timeStr) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           const MikoAvatar(size: 32),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Flexible(
             child: Container(
               constraints: BoxConstraints(
                 maxWidth: MediaQuery.of(context).size.width * 0.76,
               ),
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
               decoration: BoxDecoration(
                 color: msg.isError ? AppColors.errorBg : AppColors.surface,
                 border: Border.all(
-                  color:
-                      msg.isError ? const Color(0xFFF5D5D3) : AppColors.border,
+                  color: msg.isError
+                      ? const Color(0xFFF5D5D3)
+                      : AppColors.borderSubtle,
                 ),
                 borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(18),
-                  topRight: Radius.circular(18),
-                  bottomRight: Radius.circular(18),
+                  topLeft: Radius.circular(16),
+                  topRight: Radius.circular(16),
+                  bottomRight: Radius.circular(16),
                   bottomLeft: Radius.circular(4),
                 ),
               ),
@@ -349,6 +356,25 @@ class _MikoScreenState extends State<MikoScreen> {
                         timeStr,
                         style: const TextStyle(
                           fontSize: 10,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      InkWell(
+                        onTap: () async {
+                          final miko = context.read<MikoProvider>();
+                          await miko.speakText(msg.text);
+                          if (!mounted) return;
+                          final err = miko.lastVoiceError;
+                          if (err != null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Suara gagal: $err')),
+                            );
+                          }
+                        },
+                        child: const Icon(
+                          Icons.volume_up_outlined,
+                          size: 14,
                           color: AppColors.textMuted,
                         ),
                       ),

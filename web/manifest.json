@@ -1,11 +1,11 @@
 {
-    "name": "jatim",
-    "short_name": "jatim",
+    "name": "JaTim — Smart Mushroom IoT",
+    "short_name": "JaTim",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F4F3EE",
+    "theme_color": "#315B43",
+    "description": "Aplikasi Smart Mushroom IoT untuk pemantauan suhu, kelembapan, budidaya baglog, dan asisten Miko.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

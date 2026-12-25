@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/app_theme.dart';
 import '../providers/iot_provider.dart';
+import '../providers/miko_provider.dart';
 import 'detail_perangkat_screen.dart';
 import 'login_screen.dart';
 
@@ -16,13 +17,11 @@ class PengaturanScreen extends StatefulWidget {
 
 class _PengaturanScreenState extends State<PengaturanScreen> {
   static const _prefGrowthPhase = 'growth_phase';
-  static const _prefTtsAutoRead = 'tts_auto_read';
-  static const _prefSpeechRate = 'speech_rate';
   static const _prefReduceMotion = 'reduce_motion';
+  static const _prefProfileName = 'profile_name';
 
+  String _profileName = 'Petani Mandiri';
   String _growthPhase = 'Fase Pinhead (Pembentukan Primordia)';
-  bool _ttsAutoRead = false;
-  double _speechRate = 1.0;
   bool _reduceMotion = false;
 
   @override
@@ -35,11 +34,59 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
+      _profileName = prefs.getString(_prefProfileName) ?? _profileName;
       _growthPhase = prefs.getString(_prefGrowthPhase) ?? _growthPhase;
-      _ttsAutoRead = prefs.getBool(_prefTtsAutoRead) ?? false;
-      _speechRate = prefs.getDouble(_prefSpeechRate) ?? 1.0;
       _reduceMotion = prefs.getBool(_prefReduceMotion) ?? false;
     });
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
+    if (parts.isEmpty) return 'PM';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
+  }
+
+  Future<void> _editProfileName() async {
+    final ctrl = TextEditingController(text: _profileName);
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ubah Nama Pembudidaya', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Nama tampilan',
+            border: OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final next = ctrl.text.trim();
+              if (next.isEmpty) return;
+              Navigator.pop(ctx, next);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.onPrimary,
+              elevation: 0,
+            ),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (saved != null && mounted) {
+      setState(() => _profileName = saved);
+      await _savePref(_prefProfileName, saved);
+    }
   }
 
   Future<void> _savePref(String key, Object value) async {
@@ -111,16 +158,16 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
             _buildHeader(iot),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
                 children: [
-                  _buildProfileSection(),
-                  const SizedBox(height: 16),
+                  _buildProfileSection(iot),
+                  const SizedBox(height: 18),
                   _buildBudidayaSection(iot),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   _buildMikoVoiceSection(),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   _buildSystemSection(iot),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
@@ -216,7 +263,11 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
     );
   }
 
-  Widget _buildProfileSection() {
+  Widget _buildProfileSection(IotProvider iot) {
+    final authEmail = FirebaseAuth.instance.currentUser?.email;
+    final emailLabel = authEmail ??
+        (iot.isDemoMode ? 'Mode demo (tanpa akun)' : 'petani@kumbung-mandiri.id');
+
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -226,32 +277,32 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
             padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                const CircleAvatar(
+                CircleAvatar(
                   radius: 23,
                   backgroundColor: AppColors.primary,
                   child: Text(
-                    'PM',
-                    style: TextStyle(
+                    _initials(_profileName),
+                    style: const TextStyle(
                       color: AppColors.onPrimary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Petani Mandiri', style: TextStyle(fontWeight: FontWeight.w600)),
+                      Text(_profileName, style: const TextStyle(fontWeight: FontWeight.w600)),
                       Text(
-                        'petani@kumbung-mandiri.id',
-                        style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        emailLabel,
+                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                       ),
                     ],
                   ),
                 ),
                 TextButton(
-                  onPressed: () {},
+                  onPressed: _editProfileName,
                   child: const Text('Ubah', style: TextStyle(color: AppColors.primary)),
                 ),
               ],
@@ -318,6 +369,7 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
   }
 
   Widget _buildMikoVoiceSection() {
+    final miko = context.watch<MikoProvider>();
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -326,16 +378,13 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
           SwitchListTile(
             title: const Text('Bacakan Jawaban Secara Lisan', style: TextStyle(fontSize: 14)),
             subtitle: const Text(
-              'Miko memutar audio setiap selesai menjawab',
+              'Miko memutar audio ElevenLabs setiap selesai menjawab',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
-            value: _ttsAutoRead,
+            value: miko.voiceEnabled,
             activeThumbColor: AppColors.onPrimary,
             activeTrackColor: AppColors.primary,
-            onChanged: (val) {
-              setState(() => _ttsAutoRead = val);
-              _savePref(_prefTtsAutoRead, val);
-            },
+            onChanged: (val) => miko.setVoiceEnabled(val),
           ),
           const Divider(height: 1),
           Padding(
@@ -348,21 +397,18 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
                   children: [
                     const Text('Kecepatan Bicara', style: TextStyle(fontSize: 14)),
                     Text(
-                      '${_speechRate.toStringAsFixed(2)}x',
+                      '${miko.speechRate.toStringAsFixed(2)}x',
                       style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary),
                     ),
                   ],
                 ),
                 Slider(
-                  value: _speechRate,
-                  min: 0.75,
-                  max: 1.5,
-                  divisions: 3,
+                  value: miko.speechRate.clamp(0.70, 1.30),
+                  min: 0.70,
+                  max: 1.30,
+                  divisions: 6,
                   activeColor: AppColors.primary,
-                  onChanged: (val) {
-                    setState(() => _speechRate = val);
-                    _savePref(_prefSpeechRate, val);
-                  },
+                  onChanged: (val) => miko.setSpeechRate(val),
                 ),
               ],
             ),

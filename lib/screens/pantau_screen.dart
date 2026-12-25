@@ -18,6 +18,63 @@ class PantauScreen extends StatefulWidget {
 class _PantauScreenState extends State<PantauScreen> {
   bool _isOneHour = true;
 
+  String _formatUpdatedText(IotProvider iot) {
+    final ts = iot.sensor.updatedAt;
+    if (ts <= 0) {
+      return iot.isOnline ? 'Menunggu data sensor...' : 'Perangkat offline';
+    }
+    final diffMs = DateTime.now().millisecondsSinceEpoch - ts;
+    final diffSec = (diffMs / 1000).floor().clamp(0, 99999999);
+    late final String ago;
+    if (diffSec <= 5) {
+      ago = 'baru saja';
+    } else if (diffSec < 60) {
+      ago = '$diffSec detik lalu';
+    } else if (diffSec < 3600) {
+      ago = '${diffSec ~/ 60} menit lalu';
+    } else if (diffSec < 86400) {
+      ago = '${diffSec ~/ 3600} jam lalu';
+    } else {
+      ago = '${diffSec ~/ 86400} hari lalu';
+    }
+    return iot.isOnline ? 'Diperbarui $ago' : 'Terakhir aktif $ago';
+  }
+
+  void _showKumbungPicker(BuildContext context, IotProvider iot) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Pilih Kumbung',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.warehouse_outlined, color: AppColors.primary),
+              title: const Text('Kumbung 01', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Node Firebase: kumbungs/kumbung_a', style: TextStyle(fontSize: 12)),
+              trailing: const Icon(Icons.check_circle, color: AppColors.primary),
+              onTap: () {
+                iot.setKumbung('Kumbung 01');
+                Navigator.pop(ctx);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final iot = context.watch<IotProvider>();
@@ -30,18 +87,18 @@ class _PantauScreenState extends State<PantauScreen> {
             _buildHeader(context, iot),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 22),
                 children: [
                   if (!isOnline) ...[
                     _buildOfflineBanner(),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                   ],
                   _buildSensorCard(iot),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   _buildActuatorCard(iot),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   _buildChartCard(iot),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   _buildMikoShortcutCard(),
                 ],
               ),
@@ -68,28 +125,32 @@ class _PantauScreenState extends State<PantauScreen> {
             children: [
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.warehouse_outlined, size: 16, color: AppColors.primary),
-                        const SizedBox(width: 6),
-                        Text(
-                          iot.selectedKumbung,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                            color: AppColors.textPrimary,
+                  InkWell(
+                    onTap: () => _showKumbungPicker(context, iot),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.warehouse_outlined, size: 16, color: AppColors.primary),
+                          const SizedBox(width: 6),
+                          Text(
+                            iot.selectedKumbung,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.expand_more, size: 16, color: AppColors.textSecondary),
-                      ],
+                          const SizedBox(width: 4),
+                          const Icon(Icons.expand_more, size: 16, color: AppColors.textSecondary),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -170,18 +231,22 @@ class _PantauScreenState extends State<PantauScreen> {
                         alignment: Alignment.center,
                         children: [
                           const Icon(Icons.notifications_none, size: 18, color: AppColors.textPrimary),
-                          Positioned(
-                            top: 7,
-                            right: 8,
-                            child: Container(
-                              width: 7,
-                              height: 7,
-                              decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: AppColors.warning,
+                          if (!isOnline ||
+                              iot.sensor.humidity < iot.thresholds.humidityMin ||
+                              iot.sensor.humidity > iot.thresholds.humidityMax ||
+                              iot.sensor.temperature > iot.thresholds.tempMax)
+                            Positioned(
+                              top: 7,
+                              right: 8,
+                              child: Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: !isOnline ? AppColors.error : AppColors.warning,
+                                ),
                               ),
                             ),
-                          ),
                         ],
                       ),
                     ),
@@ -203,7 +268,7 @@ class _PantauScreenState extends State<PantauScreen> {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    isOnline ? 'Diperbarui 3 detik lalu' : 'Terputus sejak 18 menit lalu',
+                    _formatUpdatedText(iot),
                     style: TextStyle(
                       fontSize: 12,
                       color: isOnline ? AppColors.textSecondary : AppColors.error,
@@ -373,8 +438,10 @@ class _PantauScreenState extends State<PantauScreen> {
                     color: AppColors.primary,
                   ),
                 ),
-                const Text('Target: 85%',
-                    style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                Text(
+                  'Target: ${((iot.thresholds.humidityMin + iot.thresholds.humidityMax) / 2).round()}%',
+                  style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                ),
                 Text('Atas: ${iot.thresholds.humidityMax.toInt()}%',
                     style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
               ],
@@ -382,6 +449,8 @@ class _PantauScreenState extends State<PantauScreen> {
             const SizedBox(height: 8),
             LayoutBuilder(
               builder: (context, constraints) {
+                final minFrac = ((iot.thresholds.humidityMin - 60) / 40).clamp(0.0, 1.0);
+                final maxFrac = ((iot.thresholds.humidityMax - 60) / 40).clamp(minFrac, 1.0);
                 return Container(
                   height: 10,
                   width: double.infinity,
@@ -392,10 +461,10 @@ class _PantauScreenState extends State<PantauScreen> {
                   ),
                   child: Stack(
                     children: [
-                      // Zona target 80% - 90% (pada skala 60-100% -> 50% sampai 75%)
+                      // Zona target dinamis mengikuti ambang batas (skala 60-100%)
                       Positioned(
-                        left: constraints.maxWidth * 0.50,
-                        width: constraints.maxWidth * 0.25,
+                        left: constraints.maxWidth * minFrac,
+                        width: constraints.maxWidth * (maxFrac - minFrac),
                         top: 0,
                         bottom: 0,
                         child: Container(color: const Color(0xFFE1ECE5)),

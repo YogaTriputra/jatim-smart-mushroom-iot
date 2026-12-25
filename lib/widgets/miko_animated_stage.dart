@@ -400,23 +400,16 @@ class _MikoAnimatedStageState extends State<MikoAnimatedStage>
     final bottomFadeColor = AppColors.surface.withAlpha(240);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 260),
         curve: Curves.easeOutCubic,
-        height: _collapsed ? 44 : 186,
+        height: _collapsed ? 44 : 178,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              AppColors.successBg,
-              AppColors.surface,
-            ],
-          ),
+          color: AppColors.surface,
           border: Border.all(
-            color: AppColors.border,
+            color: AppColors.borderSubtle,
             width: 1,
           ),
         ),
@@ -456,33 +449,9 @@ class _MikoAnimatedStageState extends State<MikoAnimatedStage>
               : Stack(
                   children: [
                     Positioned(
-                      left: -24,
-                      top: -24,
-                      child: Container(
-                        width: 96,
-                        height: 96,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.primary.withAlpha(18),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: -18,
-                      bottom: -28,
-                      child: Container(
-                        width: 112,
-                        height: 112,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.primary.withAlpha(14),
-                        ),
-                      ),
-                    ),
-                    Positioned(
                       left: 0,
                       right: 0,
-                      bottom: -16,
+                      bottom: -18,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: widget.onTap,
@@ -507,7 +476,7 @@ class _MikoAnimatedStageState extends State<MikoAnimatedStage>
                                   sin(waveT * pi) * 0.024;
 
                               final pose = _activePose();
-                              const double spriteSize = 194;
+                              const double spriteSize = 176;
 
                               return Transform.translate(
                                 offset: Offset(0, breathY + hop),
@@ -565,43 +534,29 @@ class _MikoAnimatedStageState extends State<MikoAnimatedStage>
                     Positioned(
                       left: 12,
                       top: 10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface.withAlpha(235),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: AppColors.border,
-                            width: 1,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: widget.isTyping || widget.isTalking
+                                  ? AppColors.primary
+                                  : AppColors.success,
+                              shape: BoxShape.circle,
+                            ),
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: widget.isTyping || widget.isTalking
-                                    ? AppColors.primary
-                                    : AppColors.success,
-                                shape: BoxShape.circle,
-                              ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _statusLabel(),
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textSecondary,
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              _statusLabel(),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                     if (widget.reactionHint != null)

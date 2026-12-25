@@ -31,7 +31,7 @@ class JatimApp extends StatelessWidget {
             ..loadAll()
             ..startAutoSync(),
         ),
-        ChangeNotifierProvider(create: (_) => MikoProvider()),
+        ChangeNotifierProvider(create: (_) => MikoProvider()..loadVoicePrefs()),
       ],
       child: MaterialApp(
         title: 'JaTim — Smart Mushroom IoT',
