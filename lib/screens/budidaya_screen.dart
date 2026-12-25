@@ -17,7 +17,105 @@ class BudidayaScreen extends StatefulWidget {
 }
 
 class _BudidayaScreenState extends State<BudidayaScreen> {
+  static const List<(String, int)> _phases = [
+    ('Inokulasi', 20),
+    ('Inkubasi Miselium', 50),
+    ('Fase Pinhead', 80),
+    ('Siap Panen', 100),
+  ];
+
   int _selectedSubTab = 0; // 0 = Batch Baglog, 1 = Panen
+
+  void _showEditPhaseSheet(BatchModel batch, BudidayaProvider provider) {
+    String status = batch.growthStatus;
+    int progress = batch.growthProgress;
+    bool isSaving = false;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Ubah Fase — ${batch.batchName}',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: _phases.any((p) => p.$1 == status) ? status : _phases.first.$1,
+                decoration: const InputDecoration(
+                  labelText: 'Fase Pertumbuhan',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: _phases
+                    .map(
+                      (p) => DropdownMenuItem(
+                        value: p.$1,
+                        child: Text('${p.$1} (${p.$2}%)'),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (val) {
+                  if (val == null) return;
+                  final matched = _phases.firstWhere((p) => p.$1 == val);
+                  setSheetState(() {
+                    status = matched.$1;
+                    progress = matched.$2;
+                  });
+                },
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: ElevatedButton(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          setSheetState(() => isSaving = true);
+                          await provider.updateBatchPhase(
+                            batch,
+                            growthStatus: status,
+                            growthProgress: progress,
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.onPrimary,
+                    elevation: 0,
+                  ),
+                  child: isSaving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.onPrimary,
+                          ),
+                        )
+                      : const Text('Simpan Perubahan Fase'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   void _showAddBatchSheet(BudidayaProvider provider) {
     final nameCtrl = TextEditingController();
@@ -25,6 +123,9 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
     final notesCtrl = TextEditingController();
     String status = 'Inokulasi';
     int progress = 20;
+    String? nameError;
+    String? countError;
+    bool isSaving = false;
 
     final now = DateTime.now();
     final inocDate = now.toIso8601String().split('T').first;
@@ -61,9 +162,13 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
                 const SizedBox(height: 14),
                 TextField(
                   controller: nameCtrl,
-                  decoration: const InputDecoration(
+                  onChanged: (_) {
+                    if (nameError != null) setSheetState(() => nameError = null);
+                  },
+                  decoration: InputDecoration(
                     labelText: 'Nama Batch (misal: Batch Maret A)',
-                    border: OutlineInputBorder(),
+                    errorText: nameError,
+                    border: const OutlineInputBorder(),
                     isDense: true,
                   ),
                 ),
@@ -71,9 +176,13 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
                 TextField(
                   controller: countCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
+                  onChanged: (_) {
+                    if (countError != null) setSheetState(() => countError = null);
+                  },
+                  decoration: InputDecoration(
                     labelText: 'Jumlah Baglog',
-                    border: OutlineInputBorder(),
+                    errorText: countError,
+                    border: const OutlineInputBorder(),
                     isDense: true,
                   ),
                 ),
@@ -116,28 +225,50 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
                   width: double.infinity,
                   height: 44,
                   child: ElevatedButton(
-                    onPressed: () async {
-                      final name = nameCtrl.text.trim();
-                      final count = int.tryParse(countCtrl.text) ?? 0;
-                      if (name.isEmpty || count <= 0) return;
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            final name = nameCtrl.text.trim();
+                            final count = int.tryParse(countCtrl.text.trim()) ?? 0;
+                            if (name.isEmpty || count <= 0) {
+                              setSheetState(() {
+                                nameError = name.isEmpty ? 'Nama batch wajib diisi' : null;
+                                countError = count <= 0 ? 'Jumlah baglog harus > 0' : null;
+                              });
+                              return;
+                            }
 
-                      await provider.addBatch(
-                        batchName: name,
-                        baglogCount: count,
-                        inoculationDate: inocDate,
-                        estimatedHarvestDate: estDate,
-                        growthStatus: status,
-                        growthProgress: progress,
-                        notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    },
+                            setSheetState(() => isSaving = true);
+                            await provider.addBatch(
+                              batchName: name,
+                              baglogCount: count,
+                              inoculationDate: inocDate,
+                              estimatedHarvestDate: estDate,
+                              growthStatus: status,
+                              growthProgress: progress,
+                              notes: notesCtrl.text.trim().isEmpty
+                                  ? null
+                                  : notesCtrl.text.trim(),
+                            );
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: AppColors.onPrimary,
                       elevation: 0,
                     ),
-                    child: const Text('Simpan ke Lokal (SQLite)'),
+                    child: isSaving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.onPrimary,
+                            ),
+                          )
+                        : Text(
+                            kIsWeb ? 'Simpan Batch' : 'Simpan ke Lokal (SQLite)',
+                          ),
                   ),
                 ),
               ],
@@ -161,6 +292,8 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
     final notesCtrl = TextEditingController();
     String grade = 'A';
     String? photoPath;
+    String? weightError;
+    bool isSaving = false;
     final picker = ImagePicker();
 
     showModalBottomSheet(
@@ -214,9 +347,13 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
                       child: TextField(
                         controller: weightCtrl,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(
+                        onChanged: (_) {
+                          if (weightError != null) setSheetState(() => weightError = null);
+                        },
+                        decoration: InputDecoration(
                           labelText: 'Bobot (kg)',
-                          border: OutlineInputBorder(),
+                          errorText: weightError,
+                          border: const OutlineInputBorder(),
                           isDense: true,
                         ),
                       ),
@@ -289,26 +426,46 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
                   width: double.infinity,
                   height: 44,
                   child: ElevatedButton(
-                    onPressed: () async {
-                      final weight = double.tryParse(weightCtrl.text.replaceAll(',', '.')) ?? 0;
-                      if (weight <= 0) return;
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            final weight =
+                                double.tryParse(weightCtrl.text.replaceAll(',', '.')) ?? 0;
+                            if (weight <= 0) {
+                              setSheetState(() {
+                                weightError = 'Masukkan bobot > 0 kg';
+                              });
+                              return;
+                            }
 
-                      await provider.addHarvest(
-                        batchId: selectedBatchId,
-                        harvestDate: DateTime.now().toIso8601String().split('T').first,
-                        weightKg: weight,
-                        qualityGrade: grade,
-                        photoPath: photoPath,
-                        notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    },
+                            setSheetState(() => isSaving = true);
+                            await provider.addHarvest(
+                              batchId: selectedBatchId,
+                              harvestDate: DateTime.now().toIso8601String().split('T').first,
+                              weightKg: weight,
+                              qualityGrade: grade,
+                              photoPath: photoPath,
+                              notes: notesCtrl.text.trim().isEmpty
+                                  ? null
+                                  : notesCtrl.text.trim(),
+                            );
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: AppColors.onPrimary,
                       elevation: 0,
                     ),
-                    child: const Text('Simpan Panen'),
+                    child: isSaving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.onPrimary,
+                            ),
+                          )
+                        : const Text('Simpan Panen'),
                   ),
                 ),
               ],
@@ -566,7 +723,13 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
                   ),
                 ),
                 IconButton(
+                  icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.primary),
+                  tooltip: 'Ubah fase',
+                  onPressed: () => _showEditPhaseSheet(batch, provider),
+                ),
+                IconButton(
                   icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
+                  tooltip: 'Hapus batch',
                   onPressed: () => provider.deleteBatch(batch.id),
                 ),
               ],
@@ -706,12 +869,12 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
             ),
           )
         else
-          ...provider.harvests.map(_harvestCard),
+          ...provider.harvests.map((h) => _harvestCard(h, provider)),
       ],
     );
   }
 
-  Widget _harvestCard(HarvestModel h) {
+  Widget _harvestCard(HarvestModel h, BudidayaProvider provider) {
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
@@ -762,17 +925,22 @@ class _BudidayaScreenState extends State<BudidayaScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: AppColors.warningBg,
+                color: h.isSynced == 1 ? AppColors.successBg : AppColors.warningBg,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
-                h.qcStatus,
-                style: const TextStyle(
+                h.isSynced == 1 ? 'Tersinkron' : h.qcStatus,
+                style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.warning,
+                  color: h.isSynced == 1 ? AppColors.success : AppColors.warning,
                 ),
               ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
+              tooltip: 'Hapus panen',
+              onPressed: () => provider.deleteHarvest(h.id),
             ),
           ],
         ),

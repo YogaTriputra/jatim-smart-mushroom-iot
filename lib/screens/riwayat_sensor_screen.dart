@@ -1,7 +1,10 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../core/app_theme.dart';
+import '../models/iot_models.dart';
+import '../providers/iot_provider.dart';
 
 class RiwayatSensorScreen extends StatefulWidget {
   const RiwayatSensorScreen({super.key});
@@ -14,10 +17,54 @@ class _RiwayatSensorScreenState extends State<RiwayatSensorScreen> {
   int _rangeIndex = 0; // 0: Hari ini, 1: 7 hari
   bool _isHumidity = true;
 
-  void _exportCsv() {
-    final csv = _isHumidity
-        ? 'waktu,kelembapan_rh\n00:00,79.5\n04:00,78.2\n08:00,85.4\n12:00,83.1\n16:00,86.0\n20:00,84.2'
-        : 'waktu,suhu_c\n00:00,25.4\n04:00,24.8\n08:00,26.9\n12:00,28.1\n16:00,27.5\n20:00,26.3';
+  List<SensorData> _resolvedHistory(IotProvider iot) {
+    if (!iot.isDemoMode && iot.history.isNotEmpty) {
+      final latestTs = iot.history.last.updatedAt;
+      final cutoff = latestTs - (_rangeIndex == 0 ? 86400000 : 7 * 86400000);
+      final filtered = iot.history.where((d) => d.updatedAt >= cutoff).toList();
+      return filtered.isNotEmpty ? filtered : iot.history;
+    }
+
+    final now = DateTime.now();
+    final baseDay = DateTime(now.year, now.month, now.day);
+    final demoHum = _rangeIndex == 0
+        ? const [79.5, 78.2, 85.4, 83.1, 86.0, 84.2]
+        : const [81.0, 83.5, 82.0, 84.8, 86.2, 83.1];
+    final demoTemp = _rangeIndex == 0
+        ? const [25.4, 24.8, 26.9, 28.1, 27.5, 26.3]
+        : const [26.0, 26.5, 27.2, 27.8, 26.9, 27.5];
+
+    return List.generate(demoHum.length, (i) {
+      final ts = _rangeIndex == 0
+          ? baseDay.add(Duration(hours: i * 4))
+          : baseDay.subtract(Duration(days: demoHum.length - 1 - i));
+      return SensorData(
+        temperature: demoTemp[i],
+        humidity: demoHum[i],
+        updatedAt: ts.millisecondsSinceEpoch,
+      );
+    });
+  }
+
+  String _formatTimestamp(int ms) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    if (_rangeIndex == 0) return '$hh:$mm';
+    final dd = dt.day.toString().padLeft(2, '0');
+    final mo = dt.month.toString().padLeft(2, '0');
+    return '$dd/$mo $hh:$mm';
+  }
+
+  void _exportCsv(List<SensorData> items) {
+    final header = _isHumidity ? 'waktu,kelembapan_rh' : 'waktu,suhu_c';
+    final rows = items.map((d) {
+      final val = _isHumidity
+          ? d.humidity.toStringAsFixed(1)
+          : d.temperature.toStringAsFixed(1);
+      return '${_formatTimestamp(d.updatedAt)},$val';
+    });
+    final csv = '$header\n${rows.join('\n')}';
     Clipboard.setData(ClipboardData(text: csv));
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Data CSV disalin ke clipboard')),
@@ -26,13 +73,36 @@ class _RiwayatSensorScreenState extends State<RiwayatSensorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final spots = _isHumidity
-        ? (_rangeIndex == 0
-            ? const [FlSpot(0, 79.5), FlSpot(1, 78.2), FlSpot(2, 85.4), FlSpot(3, 83.1), FlSpot(4, 86.0), FlSpot(5, 84.2)]
-            : const [FlSpot(0, 81.0), FlSpot(1, 83.5), FlSpot(2, 82.0), FlSpot(3, 84.8), FlSpot(4, 86.2), FlSpot(5, 83.1)])
-        : (_rangeIndex == 0
-            ? const [FlSpot(0, 25.4), FlSpot(1, 24.8), FlSpot(2, 26.9), FlSpot(3, 28.1), FlSpot(4, 27.5), FlSpot(5, 26.3)]
-            : const [FlSpot(0, 26.0), FlSpot(1, 26.5), FlSpot(2, 27.2), FlSpot(3, 27.8), FlSpot(4, 26.9), FlSpot(5, 27.5)]);
+    final iot = context.watch<IotProvider>();
+    final items = _resolvedHistory(iot);
+    final values = items
+        .map((d) => _isHumidity ? d.humidity : d.temperature)
+        .toList();
+
+    var minItem = items.first;
+    var maxItem = items.first;
+    double sum = 0;
+    for (var i = 0; i < items.length; i++) {
+      final val = values[i];
+      sum += val;
+      final minVal = _isHumidity ? minItem.humidity : minItem.temperature;
+      final maxVal = _isHumidity ? maxItem.humidity : maxItem.temperature;
+      if (val < minVal) minItem = items[i];
+      if (val > maxVal) maxItem = items[i];
+    }
+    final minVal = _isHumidity ? minItem.humidity : minItem.temperature;
+    final maxVal = _isHumidity ? maxItem.humidity : maxItem.temperature;
+    final avgVal = sum / items.length;
+    final unit = _isHumidity ? '%' : '°C';
+
+    final spots = List.generate(
+      values.length,
+      (i) => FlSpot(i.toDouble(), values[i]),
+    );
+    final defaultMinY = _isHumidity ? 75.0 : 22.0;
+    final defaultMaxY = _isHumidity ? 95.0 : 32.0;
+    final chartMinY = minVal < defaultMinY ? (minVal - 2).clamp(0.0, defaultMinY) : defaultMinY;
+    final chartMaxY = maxVal > defaultMaxY ? (maxVal + 2).clamp(defaultMaxY, 100.0) : defaultMaxY;
 
     return Scaffold(
       appBar: AppBar(
@@ -48,7 +118,7 @@ class _RiwayatSensorScreenState extends State<RiwayatSensorScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: OutlinedButton.icon(
-              onPressed: _exportCsv,
+              onPressed: () => _exportCsv(items),
               icon: const Icon(Icons.download_outlined, size: 16),
               label: const Text('Ekspor CSV', style: TextStyle(fontSize: 12)),
               style: OutlinedButton.styleFrom(
@@ -96,9 +166,22 @@ class _RiwayatSensorScreenState extends State<RiwayatSensorScreen> {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(
                 children: [
-                  _statCol('MINIMUM', _isHumidity ? '78,2%' : '24,8°C', '04:00'),
-                  _statCol('RATA-RATA', _isHumidity ? '83,1%' : '26,5°C', 'Periode ini', highlight: true),
-                  _statCol('MAKSIMUM', _isHumidity ? '86,0%' : '28,1°C', '16:00'),
+                  _statCol(
+                    'MINIMUM',
+                    '${minVal.toStringAsFixed(1).replaceAll('.', ',')}$unit',
+                    _formatTimestamp(minItem.updatedAt),
+                  ),
+                  _statCol(
+                    'RATA-RATA',
+                    '${avgVal.toStringAsFixed(1).replaceAll('.', ',')}$unit',
+                    'Periode ini',
+                    highlight: true,
+                  ),
+                  _statCol(
+                    'MAKSIMUM',
+                    '${maxVal.toStringAsFixed(1).replaceAll('.', ',')}$unit',
+                    _formatTimestamp(maxItem.updatedAt),
+                  ),
                 ],
               ),
             ),
@@ -125,8 +208,8 @@ class _RiwayatSensorScreenState extends State<RiwayatSensorScreen> {
                     ),
                     child: LineChart(
                       LineChartData(
-                        minY: _isHumidity ? 75 : 22,
-                        maxY: _isHumidity ? 95 : 32,
+                        minY: chartMinY,
+                        maxY: chartMaxY,
                         gridData: FlGridData(
                           show: true,
                           drawVerticalLine: false,

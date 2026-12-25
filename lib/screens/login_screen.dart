@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/app_theme.dart';
+import '../providers/budidaya_provider.dart';
 import '../providers/iot_provider.dart';
 import 'main_shell.dart';
 
@@ -28,6 +29,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _enterApp({required bool demoMode}) {
     context.read<IotProvider>().setDemoMode(demoMode);
+    if (!demoMode) {
+      context.read<BudidayaProvider>().loadAll();
+    }
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(builder: (_) => const MainShell()),

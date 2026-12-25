@@ -8,10 +8,13 @@ class IotProvider extends ChangeNotifier {
   final _firebaseService = FirebaseIotService();
   StreamSubscription<SensorData>? _sensorSub;
   StreamSubscription<ActuatorState>? _actuatorSub;
+  StreamSubscription<ThresholdsModel>? _thresholdSub;
+  StreamSubscription<List<SensorData>>? _historySub;
 
   bool _isDemoMode = true;
   bool _isOnline = true;
   String _selectedKumbung = 'Kumbung 01';
+  List<SensorData> _history = [];
 
   SensorData _sensor = SensorData(
     temperature: 27.5,
@@ -37,6 +40,7 @@ class IotProvider extends ChangeNotifier {
   SensorData get sensor => _sensor;
   ActuatorState get actuator => _actuator;
   ThresholdsModel get thresholds => _thresholds;
+  List<SensorData> get history => List.unmodifiable(_history);
 
   void setKumbung(String name) {
     _selectedKumbung = name;
@@ -47,6 +51,7 @@ class IotProvider extends ChangeNotifier {
     _isDemoMode = value;
     if (value) {
       _cancelStreams();
+      _history = [];
       _isOnline = true;
     } else {
       _startFirebaseStreams();
@@ -68,17 +73,40 @@ class IotProvider extends ChangeNotifier {
       },
     );
 
-    _actuatorSub = _firebaseService.streamActuator().listen((state) {
-      _actuator = state;
-      notifyListeners();
-    });
+    _actuatorSub = _firebaseService.streamActuator().listen(
+      (state) {
+        _actuator = state;
+        notifyListeners();
+      },
+      onError: (_) {},
+    );
+
+    _thresholdSub = _firebaseService.streamThresholds().listen(
+      (t) {
+        _thresholds = t;
+        notifyListeners();
+      },
+      onError: (_) {},
+    );
+
+    _historySub = _firebaseService.streamSensorHistory().listen(
+      (items) {
+        _history = items;
+        notifyListeners();
+      },
+      onError: (_) {},
+    );
   }
 
   void _cancelStreams() {
     _sensorSub?.cancel();
     _actuatorSub?.cancel();
+    _thresholdSub?.cancel();
+    _historySub?.cancel();
     _sensorSub = null;
     _actuatorSub = null;
+    _thresholdSub = null;
+    _historySub = null;
   }
 
   void setOnlineStatus(bool online) {

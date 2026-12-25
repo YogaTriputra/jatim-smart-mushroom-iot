@@ -15,14 +15,19 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
+  late final List<Widget> _screens;
 
-  final List<Widget> _screens = const [
-    PantauScreen(),
-    KontrolScreen(),
-    BudidayaScreen(),
-    MikoScreen(),
-    PengaturanScreen(),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _screens = [
+      PantauScreen(onOpenMiko: () => setState(() => _currentIndex = 3)),
+      const KontrolScreen(),
+      const BudidayaScreen(),
+      const MikoScreen(),
+      const PengaturanScreen(),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {

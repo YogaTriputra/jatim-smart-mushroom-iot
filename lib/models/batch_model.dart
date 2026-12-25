@@ -43,7 +43,7 @@ class BatchModel {
       'notes': notes,
       'is_synced': isSynced,
       'is_deleted': isDeleted,
-      'create_at': createdAt,
+      'created_at': createdAt,
       'updated_at': updatedAt,
     };
   }
@@ -80,5 +80,32 @@ class BatchModel {
       'notes': notes,
       'updated_at': updatedAt,
     };
+  }
+
+  BatchModel copyWith({
+    String? batchName,
+    int? baglogCount,
+    String? growthStatus,
+    int? growthProgress,
+    String? notes,
+    int? isSynced,
+    int? isDeleted,
+    String? updatedAt,
+  }) {
+    return BatchModel(
+      id: id,
+      kumbungId: kumbungId,
+      batchName: batchName ?? this.batchName,
+      baglogCount: baglogCount ?? this.baglogCount,
+      inoculationDate: inoculationDate,
+      estimatedHarvestDate: estimatedHarvestDate,
+      growthStatus: growthStatus ?? this.growthStatus,
+      growthProgress: growthProgress ?? this.growthProgress,
+      notes: notes ?? this.notes,
+      isSynced: isSynced ?? this.isSynced,
+      isDeleted: isDeleted ?? this.isDeleted,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
   }
 }

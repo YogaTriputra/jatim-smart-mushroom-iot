@@ -40,7 +40,7 @@ class _PantauScreenState extends State<PantauScreen> {
                   const SizedBox(height: 16),
                   _buildActuatorCard(iot),
                   const SizedBox(height: 16),
-                  _buildChartCard(),
+                  _buildChartCard(iot),
                   const SizedBox(height: 16),
                   _buildMikoShortcutCard(),
                 ],
@@ -613,24 +613,50 @@ class _PantauScreenState extends State<PantauScreen> {
     );
   }
 
-  Widget _buildChartCard() {
-    final spots = _isOneHour
-        ? const [
-            FlSpot(0, 81),
-            FlSpot(1, 82),
-            FlSpot(2, 80.5),
-            FlSpot(3, 82.8),
-            FlSpot(4, 83.5),
-            FlSpot(5, 83.0),
-          ]
-        : const [
-            FlSpot(0, 79),
-            FlSpot(1, 82),
-            FlSpot(2, 85),
-            FlSpot(3, 84),
-            FlSpot(4, 81.5),
-            FlSpot(5, 83.0),
-          ];
+  Widget _buildChartCard(IotProvider iot) {
+    final useLiveHistory = !iot.isDemoMode && iot.history.isNotEmpty;
+    late final List<FlSpot> spots;
+    late final double avgHumidity;
+    double minY = 75;
+    double maxY = 92;
+
+    if (useLiveHistory) {
+      final latestTs = iot.history.last.updatedAt;
+      final cutoff = latestTs - (_isOneHour ? 3600000 : 86400000);
+      final filtered = iot.history.where((d) => d.updatedAt >= cutoff).toList();
+      final points = filtered.isNotEmpty ? filtered : iot.history;
+
+      spots = List.generate(
+        points.length,
+        (i) => FlSpot(i.toDouble(), points[i].humidity),
+      );
+      avgHumidity =
+          points.fold(0.0, (sum, p) => sum + p.humidity) / points.length;
+
+      final minVal = points.map((p) => p.humidity).reduce((a, b) => a < b ? a : b);
+      final maxVal = points.map((p) => p.humidity).reduce((a, b) => a > b ? a : b);
+      if (minVal < minY) minY = (minVal - 3).clamp(0.0, 75.0);
+      if (maxVal > maxY) maxY = (maxVal + 3).clamp(92.0, 100.0);
+    } else {
+      spots = _isOneHour
+          ? const [
+              FlSpot(0, 81),
+              FlSpot(1, 82),
+              FlSpot(2, 80.5),
+              FlSpot(3, 82.8),
+              FlSpot(4, 83.5),
+              FlSpot(5, 83.0),
+            ]
+          : const [
+              FlSpot(0, 79),
+              FlSpot(1, 82),
+              FlSpot(2, 85),
+              FlSpot(3, 84),
+              FlSpot(4, 81.5),
+              FlSpot(5, 83.0),
+            ];
+      avgHumidity = _isOneHour ? 82.4 : 82.8;
+    }
 
     return Card(
       child: Padding(
@@ -685,8 +711,8 @@ class _PantauScreenState extends State<PantauScreen> {
               ),
               child: LineChart(
                 LineChartData(
-                  minY: 75,
-                  maxY: 92,
+                  minY: minY,
+                  maxY: maxY,
                   gridData: FlGridData(
                     show: true,
                     drawVerticalLine: false,
@@ -731,7 +757,7 @@ class _PantauScreenState extends State<PantauScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  _isOneHour ? 'Rata-rata 1 jam: 82,4% RH' : 'Rata-rata 24 jam: 82,8% RH',
+                  'Rata-rata ${_isOneHour ? "1 jam" : "24 jam"}: ${avgHumidity.toStringAsFixed(1).replaceAll('.', ',')}% RH',
                   style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                 ),
                 InkWell(

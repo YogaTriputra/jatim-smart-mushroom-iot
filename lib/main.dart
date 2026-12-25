@@ -26,7 +26,11 @@ class JatimApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => IotProvider()),
-        ChangeNotifierProvider(create: (_) => BudidayaProvider()..loadAll()),
+        ChangeNotifierProvider(
+          create: (_) => BudidayaProvider()
+            ..loadAll()
+            ..startAutoSync(),
+        ),
         ChangeNotifierProvider(create: (_) => MikoProvider()),
       ],
       child: MaterialApp(

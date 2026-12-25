@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../core/app_theme.dart';
 import '../providers/iot_provider.dart';
 import 'detail_perangkat_screen.dart';
@@ -14,10 +15,39 @@ class PengaturanScreen extends StatefulWidget {
 }
 
 class _PengaturanScreenState extends State<PengaturanScreen> {
+  static const _prefGrowthPhase = 'growth_phase';
+  static const _prefTtsAutoRead = 'tts_auto_read';
+  static const _prefSpeechRate = 'speech_rate';
+  static const _prefReduceMotion = 'reduce_motion';
+
   String _growthPhase = 'Fase Pinhead (Pembentukan Primordia)';
   bool _ttsAutoRead = false;
   double _speechRate = 1.0;
   bool _reduceMotion = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPrefs();
+  }
+
+  Future<void> _loadPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _growthPhase = prefs.getString(_prefGrowthPhase) ?? _growthPhase;
+      _ttsAutoRead = prefs.getBool(_prefTtsAutoRead) ?? false;
+      _speechRate = prefs.getDouble(_prefSpeechRate) ?? 1.0;
+      _reduceMotion = prefs.getBool(_prefReduceMotion) ?? false;
+    });
+  }
+
+  Future<void> _savePref(String key, Object value) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (value is bool) await prefs.setBool(key, value);
+    if (value is double) await prefs.setDouble(key, value);
+    if (value is String) await prefs.setString(key, value);
+  }
 
   void _pickGrowthPhase() {
     const phases = [
@@ -50,6 +80,7 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
                   : null,
               onTap: () {
                 setState(() => _growthPhase = p);
+                _savePref(_prefGrowthPhase, p);
                 Navigator.pop(ctx);
               },
             ),
@@ -301,7 +332,10 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
             value: _ttsAutoRead,
             activeThumbColor: AppColors.onPrimary,
             activeTrackColor: AppColors.primary,
-            onChanged: (val) => setState(() => _ttsAutoRead = val),
+            onChanged: (val) {
+              setState(() => _ttsAutoRead = val);
+              _savePref(_prefTtsAutoRead, val);
+            },
           ),
           const Divider(height: 1),
           Padding(
@@ -325,7 +359,10 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
                   max: 1.5,
                   divisions: 3,
                   activeColor: AppColors.primary,
-                  onChanged: (val) => setState(() => _speechRate = val),
+                  onChanged: (val) {
+                    setState(() => _speechRate = val);
+                    _savePref(_prefSpeechRate, val);
+                  },
                 ),
               ],
             ),
@@ -364,7 +401,10 @@ class _PengaturanScreenState extends State<PengaturanScreen> {
             value: _reduceMotion,
             activeThumbColor: AppColors.onPrimary,
             activeTrackColor: AppColors.primary,
-            onChanged: (val) => setState(() => _reduceMotion = val),
+            onChanged: (val) {
+              setState(() => _reduceMotion = val);
+              _savePref(_prefReduceMotion, val);
+            },
           ),
           const Divider(height: 1),
           ListTile(
